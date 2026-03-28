@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>時間割ビルダー (A週・B週 カスタマイズ対応版)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- html2canvas for Image Capture -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body { font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; }
+        .capture-area { overflow-x: visible !important; width: max-content; min-width: 100%; padding-bottom: 1rem; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef, Fragment } = React;
+
+        // === アイコンコンポーネント ===
+        const IconTrash2 = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>;
+        const IconAlertCircle = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>;
+        const IconInfo = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>;
+        const IconRotateCcw = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>;
+        const IconCheckCircle2 = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>;
+        const IconGripVertical = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="9" cy="12" r="1"></circle><circle cx="9" cy="5" r="1"></circle><circle cx="9" cy="19" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="15" cy="5" r="1"></circle><circle cx="15" cy="19" r="1"></circle></svg>;
+        const IconCheck = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="20 6 9 17 4 12"></polyline></svg>;
+        const IconSettings = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>;
+        const IconSliders = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>;
+        const IconX = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
+        const IconUsers = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>;
+        const IconPlus = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
+        const IconDownload = ({size=24, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
+
+        // === マスタデータ (初期値) ===
+        const INITIAL_CLASSES = ['5の1', '5の2', '6の1', '6の2', '6の3'];
+        const WEEKS = ['A週', 'B週'];
+        const DAYS = ['月', '火', '水', '木', '金'];
+        const PERIODS = [1, 2, 3, 4, 5, 6];
+
+        const INITIAL_SUBJECTS = [
+            { id: 'kokugo', name: '国語', count: 9, color: 'bg-red-100 text-red-800 border-red-300', ignoreConflict: false },
+            { id: 'shosha', name: '国語(書写)', count: 2, color: 'bg-red-50 text-red-700 border-red-400 border-dashed', ignoreConflict: false },
+            { id: 'sansu', name: '算数', count: 9, color: 'bg-blue-100 text-blue-800 border-blue-300', ignoreConflict: false },
+            { id: 'shakai', name: '社会', count: 5, color: 'bg-orange-100 text-orange-800 border-orange-300', ignoreConflict: false },
+            { id: 'rika', name: '理科', count: 5, color: 'bg-emerald-100 text-emerald-800 border-emerald-300', ignoreConflict: false },
+            { id: 'zuko', name: '図工', count: 3, color: 'bg-purple-100 text-purple-800 border-purple-300', ignoreConflict: false },
+            { id: 'ongaku', name: '音楽', count: 3, color: 'bg-pink-100 text-pink-800 border-pink-300', ignoreConflict: false },
+            { id: 'taiiku', name: '体育', count: 5, color: 'bg-teal-100 text-teal-800 border-teal-300', ignoreConflict: false },
+            { id: 'katei', name: '家庭科', count: 3, color: 'bg-amber-100 text-amber-800 border-amber-300', ignoreConflict: false },
+            { id: 'eigo', name: '外国語', count: 4, color: 'bg-indigo-100 text-indigo-800 border-indigo-300', ignoreConflict: false },
+            { id: 'dotoku', name: '道徳', count: 2, color: 'bg-rose-100 text-rose-800 border-rose-300', ignoreConflict: false },
+            { id: 'gakukatsu', name: '学活', count: 2, color: 'bg-cyan-100 text-cyan-800 border-cyan-300', ignoreConflict: false },
+            { id: 'sogo', name: '総合', count: 4, color: 'bg-lime-100 text-lime-800 border-lime-300', ignoreConflict: false }
+        ];
+
+        // データ読み込み用ヘルパー
+        const loadClasses = () => {
+            const saved = localStorage.getItem('timetable_classes_v3');
+            return saved ? JSON.parse(saved) : INITIAL_CLASSES;
+        };
+        const loadSubjects = () => {
+            const saved = localStorage.getItem('timetable_subjects_v3');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                return parsed.map(p => ({...p, ignoreConflict: p.ignoreConflict || false}));
+            }
+            return INITIAL_SUBJECTS;
+        };
+
+        function App() {
+            // クラスと科目の設定ステート
+            const [classes, setClasses] = useState(loadClasses);
+            const [subjects, setSubjects] = useState(loadSubjects);
+
+            const [activeClass, setActiveClass] = useState(classes[0] || '5の1');
+            const [isDragging, setIsDragging] = useState(false);
+            const [showResetModal, setShowResetModal] = useState(false);
+            const [showTeacherModal, setShowTeacherModal] = useState(false);
+            const [showTeacherMasterModal, setShowTeacherMasterModal] = useState(false);
+            const [showGeneralSettingsModal, setShowGeneralSettingsModal] = useState(false);
+            const [editingClass, setEditingClass] = useState(classes[0] || '5の1');
+            
+            const captureContainerRef = useRef(null);
+            const [isCapturing, setIsCapturing] = useState(false);
+            const [toastMessage, setToastMessage] = useState('');
+
+            // 設定モーダル用の一時ステート
+            const [settingTab, setSettingTab] = useState('class');
+            const [tempClasses, setTempClasses] = useState([]);
+            const [tempSubjects, setTempSubjects] = useState([]);
+
+            const [teachers, setTeachers] = useState(() => {
+                const saved = localStorage.getItem('timetable_teachers_v2');
+                if (saved) {
+                    try { return JSON.parse(saved); } catch(e) {}
+                }
+                return {
+                    'T1': 'A先生(5-1)', 'T2': 'B先生(5-2)', 'T3': 'C先生(6-1)', 'T4': 'D先生(6-2)', 'T5': 'E先生(6-3)',
+                    'T6': 'F先生(英専)', 'T7': 'G先生(教務)', 'T8': 'H先生(教頭)', 'T9': 'I先生(小中)'
+                };
+            });
+
+            const [schedule, setSchedule] = useState(() => {
+                const saved = localStorage.getItem('timetable_schedule_v3_week');
+                if (saved) {
+                    try { return JSON.parse(saved); } catch(e) {}
+                }
+                const init = {};
+                loadClasses().forEach(c => init[c] = {});
+                return init;
+            });
+
+            const [teacherMap, setTeacherMap] = useState(() => {
+                const savedV3 = localStorage.getItem('timetable_teacher_map_v4');
+                if (savedV3) {
+                    try { return JSON.parse(savedV3); } catch(e) {}
+                }
+                
+                const initMap = {};
+                const currentClasses = loadClasses();
+                const currentSubjects = loadSubjects();
+
+                currentClasses.forEach((cls, idx) => {
+                    initMap[cls] = {};
+                    const tId = `T${idx + 1}`;
+                    currentSubjects.forEach(s => {
+                        let id = tId;
+                        if (s.id === 'rika') id = 'T6';
+                        if (s.id === 'ongaku') id = 'T7';
+                        if (s.id === 'zuko') id = 'T8';
+                        if (s.id === 'katei' || s.id === 'eigo') id = 'T9';
+                        initMap[cls][s.id] = [id, '']; 
+                    });
+                });
+                
+                // デフォルト配置の復旧（クラス名が存在する場合のみ）
+                if(initMap['5の2'] && initMap['5の2']['kokugo']) initMap['5の2']['kokugo'][0] = 'T1'; 
+                if(initMap['6の1'] && initMap['6の1']['kokugo']) initMap['6の1']['kokugo'][0] = 'T3'; 
+                if(initMap['6の2'] && initMap['6の2']['kokugo']) initMap['6の2']['kokugo'][0] = 'T3'; 
+                if(initMap['6の3'] && initMap['6の3']['kokugo']) initMap['6の3']['kokugo'][0] = 'T4'; 
+                
+                return initMap;
+            });
+
+            useEffect(() => { localStorage.setItem('timetable_classes_v3', JSON.stringify(classes)); }, [classes]);
+            useEffect(() => { localStorage.setItem('timetable_subjects_v3', JSON.stringify(subjects)); }, [subjects]);
+            useEffect(() => { localStorage.setItem('timetable_schedule_v3_week', JSON.stringify(schedule)); }, [schedule]);
+            useEffect(() => { localStorage.setItem('timetable_teacher_map_v4', JSON.stringify(teacherMap)); }, [teacherMap]);
+            useEffect(() => { localStorage.setItem('timetable_teachers_v2', JSON.stringify(teachers)); }, [teachers]);
+
+            useEffect(() => {
+                if (toastMessage) {
+                    const timer = setTimeout(() => setToastMessage(''), 3500);
+                    return () => clearTimeout(timer);
+                }
+            }, [toastMessage]);
+
+            // 画像保存（スクロール領域の問題を回避する修正版）
+            const captureTimetable = async () => {
+                if (!captureContainerRef.current) return;
+                setIsCapturing(true); 
+                
+                // スクロール制限の解除など、画面の表示切り替えが完全に終わるのを待つ
+                await new Promise(resolve => setTimeout(resolve, 500));
+
+                try {
+                    const target = captureContainerRef.current;
+                    
+                    // 要素の実際のサイズを取得して明示的に指定する
+                    const canvas = await html2canvas(target, {
+                        scale: 2, // 高解像度
+                        backgroundColor: '#ffffff',
+                        width: target.scrollWidth,
+                        height: target.scrollHeight,
+                        windowWidth: target.scrollWidth,
+                        windowHeight: target.scrollHeight,
+                        x: 0,
+                        y: 0,
+                        useCORS: true,
+                        logging: false
+                    });
+                    
+                    // Blob（バイナリデータ）として処理し、安定性を向上
+                    canvas.toBlob((blob) => {
+                        if (!blob) {
+                            alert("画像データの作成に失敗しました。");
+                            setIsCapturing(false);
+                            return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.download = `時間割(A・B週)_${activeClass}.jpg`;
+                        link.href = url;
+                        document.body.appendChild(link); // 確実にクリックを処理するために追加
+                        link.click();
+                        document.body.removeChild(link);
+                        
+                        // メモリを解放
+                        setTimeout(() => URL.revokeObjectURL(url), 100);
+                        setIsCapturing(false);
+                    }, 'image/jpeg', 0.9);
+
+                } catch (error) {
+                    console.error("画像の保存に失敗しました", error);
+                    alert("画像の保存に失敗しました。\nお使いのブラウザや環境によっては保存できない場合があります。");
+                    setIsCapturing(false);
+                }
+            };
+
+            const getTeacherNameDisplay = (classId, subjectId) => {
+                if (!subjectId) return '';
+                const tIds = teacherMap[classId]?.[subjectId] || [];
+                return tIds.filter(Boolean).map(id => teachers[id] || '').join(' / ');
+            };
+
+            const handleUpdateTeacher = (cls, subId, index, newTeacherId) => {
+                setTeacherMap(prev => {
+                    const newMap = { ...prev };
+                    const arr = [...(newMap[cls][subId] || ['', ''])];
+                    arr[index] = newTeacherId;
+                    newMap[cls] = { ...newMap[cls], [subId]: arr };
+                    return newMap;
+                });
+            };
+
+            // 競合チェック
+            const conflicts = useMemo(() => {
+                const errorSet = new Set();
+                const map = {}; 
+                
+                classes.forEach(c => {
+                    Object.entries(schedule[c] || {}).forEach(([key, subjectId]) => {
+                        if (!subjectId) return;
+                        
+                        // 科目が重複無視設定ならスキップ
+                        const subjectDef = subjects.find(s => s.id === subjectId);
+                        if (subjectDef && subjectDef.ignoreConflict) return;
+
+                        const tIds = teacherMap[c]?.[subjectId] || [];
+                        tIds.forEach(teacherId => {
+                            if (!teacherId) return;
+                            const mapKey = `${key}_${teacherId}`;
+                            if (!map[mapKey]) map[mapKey] = [];
+                            map[mapKey].push(c);
+                        });
+                    });
+                });
+
+                Object.entries(map).forEach(([mapKey, classList]) => {
+                    if (classList.length > 1) {
+                        const [week, day, period, teacherId] = mapKey.split('_');
+                        classList.forEach(c => errorSet.add(`${c}_${week}_${day}_${period}`));
+                    }
+                });
+                return errorSet;
+            }, [schedule, teacherMap, classes, subjects]);
+
+            const remainingSubjects = useMemo(() => {
+                const counts = {};
+                subjects.forEach(s => counts[s.id] = s.count);
+                
+                Object.values(schedule[activeClass] || {}).forEach(subjectId => {
+                    if (subjectId && counts[subjectId] !== undefined) counts[subjectId]--;
+                });
+                return counts;
+            }, [schedule, activeClass, subjects]);
+
+            // 進捗バーの計算
+            const totalRequiredPerClass = subjects.reduce((sum, s) => sum + s.count, 0);
+
+            const progress = useMemo(() => {
+                const classProgress = classes.map(c => {
+                    const placed = Object.values(schedule[c] || {}).filter(Boolean).length;
+                    return { classId: c, placed, isComplete: placed === totalRequiredPerClass };
+                });
+                const totalPlaced = classProgress.reduce((sum, p) => sum + p.placed, 0);
+                const allComplete = totalPlaced === totalRequiredPerClass * classes.length && conflicts.size === 0 && classes.length > 0;
+                return { classProgress, totalPlaced, allComplete, totalRequiredPerClass };
+            }, [schedule, conflicts, classes, subjects, totalRequiredPerClass]);
+
+            const teacherStats = useMemo(() => {
+                const stats = {};
+                Object.keys(teachers).forEach(tId => {
+                    stats[tId] = { expected: 0, actual: 0, assignments: [] };
+                });
+
+                classes.forEach(c => {
+                    subjects.forEach(s => {
+                        const tIds = teacherMap[c]?.[s.id] || [];
+                        tIds.forEach(tId => {
+                            if (tId && stats[tId]) {
+                                stats[tId].expected += s.count;
+                                if (!stats[tId].assignments.includes(`${c} ${s.name}`)) {
+                                    stats[tId].assignments.push(`${c} ${s.name}`);
+                                }
+                            }
+                        });
+                    });
+                });
+
+                classes.forEach(c => {
+                    Object.entries(schedule[c] || {}).forEach(([key, subjectId]) => {
+                        if (!subjectId) return;
+                        const tIds = teacherMap[c]?.[subjectId] || [];
+                        tIds.forEach(tId => {
+                            if (tId && stats[tId]) {
+                                stats[tId].actual += 1;
+                            }
+                        });
+                    });
+                });
+
+                return stats;
+            }, [teacherMap, schedule, teachers, classes, subjects]);
+
+            const teacherSummary = useMemo(() => {
+                const summary = {};
+                subjects.forEach(s => {
+                    const tIds = teacherMap[activeClass]?.[s.id] || [];
+                    tIds.forEach(tId => {
+                        if (tId) {
+                            if (!summary[tId]) summary[tId] = [];
+                            summary[tId].push(s.name);
+                        }
+                    });
+                });
+                return summary;
+            }, [teacherMap, activeClass, subjects]);
+
+            // D&D Handlers
+            const handleDragStartPalette = (e, subjectId) => {
+                setIsDragging(true);
+                e.dataTransfer.setData('application/json', JSON.stringify({ type: 'palette', subjectId }));
+                setTimeout(() => e.target.classList.add('opacity-50'), 0);
+            };
+
+            const handleDragStartCell = (e, week, day, period, subjectId) => {
+                setIsDragging(true);
+                e.dataTransfer.setData('application/json', JSON.stringify({ type: 'cell', classId: activeClass, week, day, period, subjectId }));
+                setTimeout(() => e.target.classList.add('opacity-50'), 0);
+            };
+
+            const handleDragEnd = (e) => {
+                setIsDragging(false);
+                e.target.classList.remove('opacity-50');
+            };
+
+            const handleDropOnCell = (e, targetWeek, targetDay, targetPeriod) => {
+                e.preventDefault();
+                setIsDragging(false);
+                
+                if (targetPeriod === 6 && (targetDay === '月' || targetDay === '水')) return;
+
+                const dataStr = e.dataTransfer.getData('application/json');
+                if (!dataStr) return;
+                const data = JSON.parse(dataStr);
+                const targetKey = `${targetWeek}_${targetDay}_${targetPeriod}`;
+
+                // コンフリクトの事前チェック
+                const checkConflict = (checkSubId, checkKey) => {
+                    if (!checkSubId) return null;
+                    
+                    const subjectDef = subjects.find(s => s.id === checkSubId);
+                    if (subjectDef && subjectDef.ignoreConflict) return null; // 重複無視フラグがONならスキップ
+
+                    const tIds = teacherMap[activeClass]?.[checkSubId] || [];
+                    for (const tId of tIds) {
+                        if (!tId) continue;
+                        for (const c of classes) {
+                            if (c === activeClass) continue; 
+                            const otherSubjectId = (schedule[c] || {})[checkKey];
+                            if (otherSubjectId) {
+                                const otherSubjectDef = subjects.find(s => s.id === otherSubjectId);
+                                if (otherSubjectDef && otherSubjectDef.ignoreConflict) continue; // 相手側の科目も重複無視ならスキップ
+
+                                const otherTIds = teacherMap[c]?.[otherSubjectId] || [];
+                                if (otherTIds.includes(tId)) {
+                                    const teacherName = teachers[tId] || '未設定';
+                                    const subjectName = otherSubjectDef?.name || '';
+                                    return `${teacherName}は既に${c}の「${subjectName}」を担当しています。`;
+                                }
+                            }
+                        }
+                    }
+                    return null;
+                };
+
+                const targetConflict = checkConflict(data.subjectId, targetKey);
+                if (targetConflict) {
+                    setToastMessage(`配置エラー：${targetConflict}`);
+                    return; 
+                }
+
+                if (data.type === 'cell' && data.classId === activeClass) {
+                    const currentSubjectAtTarget = (schedule[activeClass] || {})[targetKey];
+                    if (currentSubjectAtTarget) {
+                        const sourceKey = `${data.week}_${data.day}_${data.period}`;
+                        const sourceConflict = checkConflict(currentSubjectAtTarget, sourceKey);
+                        if (sourceConflict) {
+                            setToastMessage(`入替エラー：押し出される科目で重複が発生します（${sourceConflict}）`);
+                            return;
+                        }
+                    }
+                }
+
+                setSchedule(prev => {
+                    const newSchedule = { ...prev };
+                    const currentSubjectAtTarget = (newSchedule[activeClass] || {})[targetKey];
+
+                    if (data.type === 'palette') {
+                        if (remainingSubjects[data.subjectId] > 0 || currentSubjectAtTarget === data.subjectId) {
+                            newSchedule[activeClass] = { ...newSchedule[activeClass], [targetKey]: data.subjectId };
+                        }
+                    } else if (data.type === 'cell' && data.classId === activeClass) {
+                        const sourceKey = `${data.week}_${data.day}_${data.period}`;
+                        newSchedule[activeClass] = {
+                            ...newSchedule[activeClass],
+                            [targetKey]: data.subjectId,
+                            [sourceKey]: currentSubjectAtTarget 
+                        };
+                        if (!currentSubjectAtTarget) {
+                            delete newSchedule[activeClass][sourceKey];
+                        }
+                    }
+                    return newSchedule;
+                });
+            };
+
+            const handleDropOnTrash = (e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const dataStr = e.dataTransfer.getData('application/json');
+                if (!dataStr) return;
+                const data = JSON.parse(dataStr);
+
+                if (data.type === 'cell') {
+                    setSchedule(prev => {
+                        const newSchedule = { ...prev };
+                        const sourceKey = `${data.week}_${data.day}_${data.period}`;
+                        newSchedule[data.classId] = { ...newSchedule[data.classId] };
+                        delete newSchedule[data.classId][sourceKey];
+                        return newSchedule;
+                    });
+                }
+            };
+
+            const resetAll = () => {
+                const init = {};
+                classes.forEach(c => init[c] = {});
+                setSchedule(init);
+                setShowResetModal(false);
+            };
+
+            // 全体設定モーダル用関数群
+            const openGeneralSettings = () => {
+                setTempClasses([...classes]);
+                setTempSubjects(JSON.parse(JSON.stringify(subjects))); // Deep copy
+                setShowGeneralSettingsModal(true);
+            };
+
+            const updateTempClassName = (index, newName) => {
+                const next = [...tempClasses];
+                next[index] = newName;
+                setTempClasses(next);
+            };
+            const addTempClass = () => {
+                setTempClasses([...tempClasses, `新クラス${tempClasses.length + 1}`]);
+            };
+            const removeTempClass = (index) => {
+                if (tempClasses.length <= 1) return;
+                const next = [...tempClasses];
+                next.splice(index, 1);
+                setTempClasses(next);
+            };
+
+            const updateTempSubjectCount = (id, newCount) => {
+                setTempSubjects(prev => prev.map(s => s.id === id ? { ...s, count: Number(newCount) } : s));
+            };
+            const updateTempSubjectConflict = (id, checked) => {
+                setTempSubjects(prev => prev.map(s => s.id === id ? { ...s, ignoreConflict: checked } : s));
+            };
+
+            const saveGeneralSettings = () => {
+                // クラス名変更の適用 (古い名前からのデータ移行)
+                setSchedule(prev => {
+                    const next = {};
+                    tempClasses.forEach((newName, idx) => {
+                        const oldName = classes[idx];
+                        next[newName] = oldName && prev[oldName] ? prev[oldName] : {};
+                    });
+                    return next;
+                });
+
+                setTeacherMap(prev => {
+                    const next = {};
+                    tempClasses.forEach((newName, idx) => {
+                        const oldName = classes[idx];
+                        if (oldName && prev[oldName]) {
+                            next[newName] = prev[oldName];
+                        } else {
+                            // 新規クラス用の初期化
+                            const initMap = {};
+                            tempSubjects.forEach(s => { initMap[s.id] = ['', '']; });
+                            next[newName] = initMap;
+                        }
+                    });
+                    return next;
+                });
+
+                setClasses(tempClasses);
+                setSubjects(tempSubjects);
+                
+                const activeIndex = classes.indexOf(activeClass);
+                if (activeIndex !== -1 && tempClasses[activeIndex]) {
+                    setActiveClass(tempClasses[activeIndex]);
+                    setEditingClass(tempClasses[activeIndex]);
+                } else {
+                    setActiveClass(tempClasses[0]);
+                    setEditingClass(tempClasses[0]);
+                }
+
+                setShowGeneralSettingsModal(false);
+            };
+
+            const addTeacher = () => {
+                const newId = `T${Date.now()}`;
+                setTeachers(prev => ({ ...prev, [newId]: '新しい先生' }));
+            };
+            const updateTeacherName = (id, newName) => {
+                setTeachers(prev => ({ ...prev, [id]: newName }));
+            };
+            const handleRemoveTeacher = (id) => {
+                const stat = teacherStats[id];
+                if (stat && stat.expected > 0) return; 
+                setTeachers(prev => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                });
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800">
+                    <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h1 className="text-2xl font-bold text-slate-800 tracking-tight">学校時間割ビルダー</h1>
+                            <p className="text-sm text-slate-500 mt-1">A週・B週 カスタマイズ対応版</p>
+                        </div>
+                        
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <div className="flex flex-col items-end hidden md:flex mr-2">
+                                <span className="text-sm font-medium">全クラスの進捗</span>
+                                <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden mt-1 border border-slate-200">
+                                    <div 
+                                        className="h-full bg-blue-500 transition-all duration-300"
+                                        style={{ width: `${(progress.totalPlaced / (progress.totalRequiredPerClass * classes.length || 1)) * 100}%` }}
+                                    />
+                                </div>
+                            </div>
+
+                            <button 
+                                onClick={captureTimetable}
+                                disabled={isCapturing}
+                                className={`flex items-center gap-2 px-3 py-2 text-white font-medium rounded-xl shadow-sm transition-all ${isCapturing ? 'bg-indigo-400 cursor-wait' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+                            >
+                                <IconDownload size={18} /> {isCapturing ? '保存中...' : 'JPEGで保存'}
+                            </button>
+
+                            <button 
+                                onClick={openGeneralSettings}
+                                className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 text-slate-700 font-medium rounded-xl hover:bg-slate-50 transition-colors shadow-sm"
+                            >
+                                <IconSliders size={18} /> 全体設定
+                            </button>
+
+                            <button 
+                                onClick={() => setShowTeacherMasterModal(true)}
+                                className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 text-slate-700 font-medium rounded-xl hover:bg-slate-50 transition-colors shadow-sm"
+                            >
+                                <IconUsers size={18} /> 先生の管理
+                            </button>
+                            
+                            <button 
+                                onClick={() => setShowResetModal(true)}
+                                className="p-2 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                title="すべてリセット"
+                            >
+                                <IconRotateCcw size={20} />
+                            </button>
+                        </div>
+                    </header>
+
+                    {progress.allComplete && !isCapturing && classes.length > 0 && (
+                        <div className="bg-emerald-500 text-white px-6 py-3 flex items-center justify-center gap-2 shadow-sm">
+                            <IconCheckCircle2 size={20} />
+                            <span className="font-bold">すべてのクラスの時間割が完成しました！</span>
+                        </div>
+                    )}
+
+                    <main className="flex-1 p-4 md:p-6 flex flex-col xl:flex-row gap-6 mx-auto w-full" style={{ maxWidth: '1800px' }}>
+                        
+                        {/* キャプチャ対象エリア (時間割) */}
+                        <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+                            <div className="flex border-b border-slate-200 bg-slate-50/50 overflow-x-auto">
+                                {classes.map(cls => {
+                                    const p = progress.classProgress.find(cp => cp.classId === cls);
+                                    return (
+                                        <button 
+                                            key={cls}
+                                            onClick={() => setActiveClass(cls)}
+                                            className={`flex-1 min-w-[100px] px-4 py-4 font-medium text-lg border-b-2 transition-colors relative flex items-center justify-center gap-2
+                                                ${activeClass === cls ? 'border-blue-500 text-blue-600 bg-white' : 'border-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-700'}`}
+                                        >
+                                            {cls}
+                                            {p && p.isComplete && !isCapturing && <IconCheck size={16} className="text-emerald-500" />}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+
+                            {/* isCapturingの時はoverflow-autoを解除して全体を見える状態にする */}
+                            <div className={`flex-1 p-4 md:p-6 bg-slate-100/30 ${isCapturing ? 'overflow-visible' : 'overflow-auto'}`}>
+                                <div ref={captureContainerRef} className={`bg-white rounded-xl ${isCapturing ? 'inline-block min-w-[1000px] p-4' : 'min-w-[1000px]'}`}>
+                                    {isCapturing && <h2 className="text-xl font-bold text-center py-2 mb-4 border-b border-slate-200">{activeClass} 2週間時間割</h2>}
+                                    <table className="w-full border-collapse table-fixed">
+                                        <thead>
+                                            <tr>
+                                                <th className="w-12 bg-white sticky left-0 z-10 border-b-2 border-slate-200"></th>
+                                                {WEEKS.map((week, wIdx) => (
+                                                    <Fragment key={`th-${week}`}>
+                                                        {DAYS.map((day, dIdx) => (
+                                                            <th key={`th-${week}-${day}`} className={`p-2 border-b-2 border-slate-200 text-slate-500 font-bold text-sm w-[9%]
+                                                                ${dIdx === 4 && wIdx === 0 ? 'border-r-4 border-r-slate-300' : ''}`}>
+                                                                <div className="flex flex-col items-center">
+                                                                    <span className="text-xs bg-slate-100 px-2 py-0.5 rounded-full mb-1">{week}</span>
+                                                                    <span>{day}</span>
+                                                                </div>
+                                                            </th>
+                                                        ))}
+                                                    </Fragment>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {PERIODS.map(period => (
+                                                <tr key={period}>
+                                                    <td className="p-1 border-b border-slate-100 text-center font-bold text-slate-400 bg-white sticky left-0 z-10">{period}</td>
+                                                    {WEEKS.map((week, wIdx) => (
+                                                        <Fragment key={`td-${week}-${period}`}>
+                                                            {DAYS.map((day, dIdx) => {
+                                                                const isUnavailable = period === 6 && (day === '月' || day === '水');
+                                                                const rightBorderClass = (dIdx === 4 && wIdx === 0) ? 'border-r-4 border-r-slate-300' : 'border-r border-slate-100';
+                                                                
+                                                                if (isUnavailable) {
+                                                                    return (
+                                                                        <td key={`cell-${week}-${day}`} className={`bg-slate-100/50 border-b border-slate-100 p-1 h-20 relative ${rightBorderClass}`}>
+                                                                            <div className="w-full h-full rounded border-2 border-dashed border-slate-200 flex items-center justify-center text-slate-300">
+                                                                                <span className="text-[10px] font-medium">なし</span>
+                                                                            </div>
+                                                                        </td>
+                                                                    );
+                                                                }
+
+                                                                const key = `${week}_${day}_${period}`;
+                                                                const subjectId = (schedule[activeClass] || {})[key];
+                                                                const subject = subjects.find(s => s.id === subjectId);
+                                                                const isConflict = conflicts.has(`${activeClass}_${week}_${day}_${period}`);
+
+                                                                return (
+                                                                    <td 
+                                                                        key={`cell-${week}-${day}`}
+                                                                        className={`border-b border-slate-100 p-1 h-20 relative transition-colors ${rightBorderClass}
+                                                                            ${isConflict && !isCapturing ? 'bg-red-50/50' : 'bg-white hover:bg-slate-50/50'}`}
+                                                                        onDragOver={e => e.preventDefault()}
+                                                                        onDrop={e => handleDropOnCell(e, week, day, period)}
+                                                                    >
+                                                                        {subject && (
+                                                                            <div 
+                                                                                draggable={!isCapturing}
+                                                                                onDragStart={e => handleDragStartCell(e, week, day, period, subjectId)}
+                                                                                onDragEnd={handleDragEnd}
+                                                                                title={isConflict ? "⚠️ 同じ先生が別のクラスで授業を持っています！" : ""}
+                                                                                className={`w-full h-full rounded-lg flex flex-col items-center justify-center cursor-grab active:cursor-grabbing border overflow-hidden p-0.5
+                                                                                    ${subject.color} 
+                                                                                    ${isConflict && !isCapturing ? 'border-red-500 shadow-red-200 animate-pulse' : ''}
+                                                                                    ${isCapturing ? 'shadow-none' : 'hover:scale-[1.02] shadow-sm transition-transform'}`}
+                                                                            >
+                                                                                <span className="font-bold text-xs whitespace-nowrap leading-tight">{subject.name}</span>
+                                                                                <span className="text-[9px] opacity-80 mt-0.5 font-medium bg-white/60 px-1 py-px rounded text-center leading-tight truncate w-[95%]">
+                                                                                    {getTeacherNameDisplay(activeClass, subjectId)}
+                                                                                </span>
+                                                                                
+                                                                                {isConflict && !isCapturing && (
+                                                                                    <div className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full p-0.5 shadow-md">
+                                                                                        <IconAlertCircle size={10} />
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                        {!subject && (
+                                                                            <div className="w-full h-full rounded-lg flex items-center justify-center">
+                                                                                {!isCapturing && (
+                                                                                    <div className="w-full h-full border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center text-slate-300 opacity-0 hover:opacity-100 transition-opacity">
+                                                                                        <IconGripVertical size={16} />
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                    </td>
+                                                                )
+                                                            })}
+                                                        </Fragment>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 右側: パレットエリア */}
+                        <div className="w-full xl:w-72 flex flex-col gap-4 shrink-0 h-full sticky top-4">
+                            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col">
+                                <div className="flex justify-between items-center mb-2">
+                                    <h3 className="font-bold text-slate-700 flex items-center gap-1.5 text-sm">
+                                        <IconInfo size={16} className="text-blue-500"/> {activeClass} 担当
+                                    </h3>
+                                    <button 
+                                        onClick={() => { setEditingClass(activeClass); setShowTeacherModal(true); }} 
+                                        className="text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded-md flex items-center gap-1 font-medium"
+                                    >
+                                        <IconSettings size={12} /> 設定
+                                    </button>
+                                </div>
+                                <div className="space-y-2 text-xs text-slate-600 max-h-32 overflow-y-auto pr-1">
+                                    {Object.entries(teacherSummary).map(([tId, subjs]) => (
+                                        <div key={tId} className="flex flex-col border-b border-slate-50 pb-1.5 last:border-0 last:pb-0">
+                                            <div className="flex justify-between items-baseline">
+                                                <span className="font-bold text-slate-700 truncate">{teachers[tId]}</span>
+                                                <span className="text-[10px] font-medium text-slate-400 whitespace-nowrap ml-1">
+                                                    {teacherStats[tId]?.actual || 0}/{teacherStats[tId]?.expected || 0}
+                                                </span>
+                                            </div>
+                                            <span className="text-[10px] text-slate-500 leading-tight">{subjs.join('、')}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex-1 flex flex-col">
+                                <h3 className="font-bold text-slate-700 mb-3 flex justify-between items-center text-sm">
+                                    科目パレット
+                                    <span className="text-[10px] font-normal text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-full">ドラッグ</span>
+                                </h3>
+                                <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-1 pb-2" style={{ maxHeight: '400px' }}>
+                                    {subjects.map(subject => {
+                                        const rem = remainingSubjects[subject.id];
+                                        const isZero = rem <= 0;
+                                        return (
+                                            <div 
+                                                key={subject.id}
+                                                draggable={!isZero}
+                                                onDragStart={e => handleDragStartPalette(e, subject.id)}
+                                                onDragEnd={handleDragEnd}
+                                                className={`p-2 rounded-lg border-2 text-center transition-all flex flex-col justify-center items-center h-16 relative
+                                                    ${isZero ? 'opacity-30 border-slate-200 bg-slate-50 grayscale' : `${subject.color} cursor-grab active:cursor-grabbing hover:-translate-y-0.5 shadow-sm`}`}
+                                            >
+                                                {subject.ignoreConflict && !isZero && (
+                                                    <div className="absolute top-0 right-0 w-2 h-2 bg-blue-400 rounded-full m-1" title="重複無視"></div>
+                                                )}
+                                                <div className="font-bold text-xs leading-tight">{subject.name}</div>
+                                                <div className="mt-1">
+                                                    <span className={`inline-block px-1.5 py-0.5 text-[10px] font-medium rounded-sm ${isZero ? 'bg-slate-200' : 'bg-white/70'}`}>
+                                                        残 {rem}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+
+                            <div 
+                                onDragOver={e => e.preventDefault()}
+                                onDrop={handleDropOnTrash}
+                                className={`h-20 rounded-2xl border-2 border-dashed flex items-center justify-center transition-all shadow-sm
+                                    ${isDragging 
+                                        ? 'border-red-400 bg-red-50 text-red-500 scale-[1.02]' 
+                                        : 'border-slate-300 bg-white text-slate-400 hover:bg-slate-50'}`}
+                            >
+                                <div className="flex flex-col items-center pointer-events-none">
+                                    <IconTrash2 size={20} className="mb-1" />
+                                    <span className="text-xs font-bold">ドロップして削除</span>
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+
+                    {/* 全体設定モーダル (クラス追加・名前・時数・重複無視) */}
+                    {showGeneralSettingsModal && (
+                        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
+                            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+                                <div className="p-5 border-b border-slate-200 flex justify-between items-center bg-white">
+                                    <div className="flex items-center gap-3">
+                                        <div className="bg-blue-100 text-blue-600 p-2 rounded-xl"><IconSliders size={20} /></div>
+                                        <h3 className="text-xl font-bold text-slate-800">全体設定</h3>
+                                    </div>
+                                    <button onClick={() => setShowGeneralSettingsModal(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition-colors"><IconX size={24}/></button>
+                                </div>
+                                
+                                <div className="flex border-b border-slate-200 bg-slate-50">
+                                    <button onClick={() => setSettingTab('class')} className={`flex-1 py-3 font-bold text-sm border-b-2 transition-colors ${settingTab === 'class' ? 'border-blue-500 text-blue-600 bg-white' : 'border-transparent text-slate-500 hover:bg-slate-100'}`}>クラスの管理</button>
+                                    <button onClick={() => setSettingTab('subject')} className={`flex-1 py-3 font-bold text-sm border-b-2 transition-colors ${settingTab === 'subject' ? 'border-blue-500 text-blue-600 bg-white' : 'border-transparent text-slate-500 hover:bg-slate-100'}`}>科目と時数</button>
+                                </div>
+
+                                <div className="p-6 overflow-y-auto flex-1 bg-slate-50">
+                                    {settingTab === 'class' && (
+                                        <div className="space-y-4">
+                                            <p className="text-sm text-slate-500 mb-2">クラスの追加・名前の変更・削除が行えます。</p>
+                                            {tempClasses.map((c, idx) => (
+                                                <div key={idx} className="flex gap-3 items-center bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                                                    <span className="font-bold text-slate-400 w-6 text-center">{idx + 1}</span>
+                                                    <input value={c} onChange={e => updateTempClassName(idx, e.target.value)} className="flex-1 font-bold text-slate-700 border border-slate-300 focus:border-blue-500 outline-none px-3 py-2 rounded-lg bg-slate-50 hover:bg-white transition-colors" placeholder="クラス名" />
+                                                    <button onClick={() => removeTempClass(idx)} disabled={tempClasses.length <= 1} className={`p-2 rounded-lg transition-colors ${tempClasses.length <= 1 ? 'text-slate-300' : 'text-red-500 hover:bg-red-50'}`}><IconTrash2 size={20} /></button>
+                                                </div>
+                                            ))}
+                                            <button onClick={addTempClass} className="w-full py-3 mt-2 border-2 border-dashed border-blue-200 text-blue-600 font-bold rounded-xl hover:bg-blue-50 transition-colors flex items-center justify-center gap-2"><IconPlus size={20} />新しいクラスを追加</button>
+                                        </div>
+                                    )}
+
+                                    {settingTab === 'subject' && (
+                                        <div className="space-y-4">
+                                            <div className="bg-blue-50 text-blue-800 p-4 rounded-xl text-sm border border-blue-100">
+                                                <strong>※重複無視について：</strong> チェックを入れた科目は、同じ先生が同じ時間に別のクラスで授業を行ってもエラーになりません（合同授業などで活用してください）。
+                                            </div>
+                                            <div className="space-y-3">
+                                                {tempSubjects.map(s => (
+                                                    <div key={s.id} className="flex flex-col sm:flex-row sm:items-center gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                                                        <div className="flex items-center gap-2 w-full sm:w-1/3">
+                                                            <span className={`w-3 h-3 rounded-full ${s.color.split(' ')[0]}`}></span>
+                                                            <span className="font-bold text-slate-700">{s.name}</span>
+                                                        </div>
+                                                        <div className="flex items-center gap-4 flex-1">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-xs text-slate-500 whitespace-nowrap">2週間で</span>
+                                                                <input type="number" min="0" max="60" value={s.count} onChange={e => updateTempSubjectCount(s.id, e.target.value)} className="w-16 border border-slate-300 rounded-lg px-2 py-1.5 text-center font-bold focus:border-blue-500 outline-none" />
+                                                                <span className="text-xs text-slate-500 whitespace-nowrap">コマ</span>
+                                                            </div>
+                                                            <label className="flex items-center gap-2 cursor-pointer bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 transition-colors ml-auto">
+                                                                <input type="checkbox" checked={s.ignoreConflict} onChange={e => updateTempSubjectConflict(s.id, e.target.checked)} className="w-4 h-4 text-blue-600 rounded border-gray-300" />
+                                                                <span className="text-sm font-medium text-slate-700 whitespace-nowrap">重複を無視</span>
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="p-4 border-t border-slate-200 bg-white flex justify-end gap-3">
+                                    <button onClick={() => setShowGeneralSettingsModal(false)} className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors">キャンセル</button>
+                                    <button onClick={saveGeneralSettings} className="px-6 py-2 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-xl transition-colors shadow-sm">設定を保存</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 教科担任設定モーダル */}
+                    {showTeacherModal && (
+                        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                            <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+                                <div className="p-5 border-b border-slate-200 flex justify-between items-center bg-white">
+                                    <h3 className="text-xl font-bold text-slate-800">教科担当の設定 <span className="text-sm font-normal text-slate-500 ml-2">※1教科につき2人まで</span></h3>
+                                    <button onClick={() => setShowTeacherModal(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition-colors"><IconX size={24}/></button>
+                                </div>
+                                <div className="flex border-b border-slate-200 bg-slate-50 overflow-x-auto">
+                                    {classes.map(cls => (
+                                        <button key={cls} onClick={() => setEditingClass(cls)} className={`flex-1 min-w-[100px] px-4 py-3 font-bold text-sm border-b-2 transition-colors whitespace-nowrap ${editingClass === cls ? 'border-blue-500 text-blue-600 bg-white' : 'border-transparent text-slate-500 hover:bg-slate-100'}`}>{cls}</button>
+                                    ))}
+                                </div>
+                                <div className="p-6 overflow-y-auto flex-1 bg-slate-50/50">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        {subjects.map(sub => (
+                                            <div key={sub.id} className="flex flex-col gap-1.5 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                                                <label className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-1">
+                                                    <span className={`w-3 h-3 rounded-full ${sub.color.split(' ')[0]}`}></span>{sub.name}
+                                                </label>
+                                                <div className="flex gap-2">
+                                                    <select value={teacherMap[editingClass]?.[sub.id]?.[0] || ''} onChange={(e) => handleUpdateTeacher(editingClass, sub.id, 0, e.target.value)} className="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 hover:bg-white cursor-pointer font-medium">
+                                                        <option value="">(なし)</option>
+                                                        {Object.entries(teachers).map(([id, name]) => (<option key={id} value={id}>{name}</option>))}
+                                                    </select>
+                                                    <select value={teacherMap[editingClass]?.[sub.id]?.[1] || ''} onChange={(e) => handleUpdateTeacher(editingClass, sub.id, 1, e.target.value)} className="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50 hover:bg-white cursor-pointer font-medium">
+                                                        <option value="">(なし)</option>
+                                                        {Object.entries(teachers).map(([id, name]) => (<option key={id} value={id}>{name}</option>))}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="p-4 border-t border-slate-200 bg-white flex justify-end">
+                                    <button onClick={() => setShowTeacherModal(false)} className="px-6 py-2 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-xl shadow-sm">完了</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 先生マスタモーダル */}
+                    {showTeacherMasterModal && (
+                        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                            <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+                                <div className="p-5 border-b border-slate-200 flex justify-between items-center bg-white">
+                                    <div className="flex items-center gap-3">
+                                        <div className="bg-blue-100 text-blue-600 p-2 rounded-xl"><IconUsers size={20} /></div>
+                                        <div>
+                                            <h3 className="text-xl font-bold text-slate-800">先生の管理・時数確認 (2週間計)</h3>
+                                            <p className="text-xs text-slate-500 mt-0.5">※担当教科の変更は、各クラスの「教科担任設定」から行ってください</p>
+                                        </div>
+                                    </div>
+                                    <button onClick={() => setShowTeacherMasterModal(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100"><IconX size={24}/></button>
+                                </div>
+                                <div className="p-6 overflow-y-auto flex-1 bg-slate-50">
+                                    <div className="space-y-3">
+                                        {Object.entries(teachers).map(([id, name]) => {
+                                            const stat = teacherStats[id] || { expected: 0, actual: 0, assignments: [] };
+                                            const isOver = stat.actual > stat.expected;
+                                            return (
+                                                <div key={id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+                                                    <div className="flex-1 flex flex-col gap-2.5 w-full">
+                                                        <input value={name} onChange={e => updateTeacherName(id, e.target.value)} className="font-bold text-lg border-b-2 border-transparent focus:border-blue-500 outline-none px-1 py-0.5 w-full max-w-[250px] bg-transparent hover:bg-slate-50 rounded-t-md" placeholder="先生の名前を入力" />
+                                                        <div className="text-sm text-slate-500 flex flex-wrap gap-1.5 items-center">
+                                                            <span className="bg-slate-100 px-2 py-0.5 rounded-md font-medium text-slate-600 shadow-sm border border-slate-200">担当</span>
+                                                            {stat.assignments.length > 0 ? stat.assignments.map(a => (<span key={a} className="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full border border-blue-100 font-medium text-xs">{a}</span>)) : (<span className="text-slate-400 py-0.5 px-1">担当授業なし</span>)}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end bg-slate-50/50 md:bg-transparent p-3 md:p-0 rounded-xl">
+                                                        <div className="flex flex-col items-end">
+                                                            <span className="text-xs text-slate-500 font-bold mb-0.5">2週間の時数合計</span>
+                                                            <div className="flex items-baseline gap-1.5">
+                                                                <span className={`text-2xl font-bold ${isOver ? 'text-red-500' : 'text-slate-800'}`}>{stat.actual}</span>
+                                                                <span className="text-sm text-slate-500 font-medium">/ {stat.expected}コマ</span>
+                                                            </div>
+                                                        </div>
+                                                        <button onClick={() => handleRemoveTeacher(id)} disabled={stat.expected > 0} className={`p-2.5 rounded-xl transition-all ${stat.expected > 0 ? 'text-slate-300 bg-slate-50 cursor-not-allowed' : 'text-slate-400 hover:text-red-500 hover:bg-red-50'}`} title={stat.expected > 0 ? '担当ありのため削除不可' : '先生を削除'}>
+                                                            <IconTrash2 size={20} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                                <div className="p-5 border-t border-slate-200 bg-white flex justify-between items-center">
+                                    <button onClick={addTeacher} className="flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-xl"><IconPlus size={18} /> 新しい先生を追加</button>
+                                    <button onClick={() => setShowTeacherMasterModal(false)} className="px-6 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl shadow-sm">閉じる</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* リセット確認モーダル */}
+                    {showResetModal && (
+                        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                            <div className="bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full">
+                                <h3 className="text-xl font-bold text-slate-800 mb-2">すべてリセットしますか？</h3>
+                                <p className="text-slate-500 text-sm mb-6">全クラスの時間割データが消去されます。この操作は取り消せません。</p>
+                                <div className="flex justify-end gap-3">
+                                    <button onClick={() => setShowResetModal(false)} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition-colors">キャンセル</button>
+                                    <button onClick={resetAll} className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white font-medium rounded-xl transition-colors shadow-sm shadow-red-200">リセットする</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* エラートースト */}
+                    {toastMessage && (
+                        <div className="fixed bottom-6 right-6 bg-red-600 text-white px-5 py-4 rounded-xl shadow-2xl flex items-center gap-3 z-50 transition-all duration-300">
+                            <IconAlertCircle size={24} />
+                            <span className="font-bold text-sm">{toastMessage}</span>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
